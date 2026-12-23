@@ -1,0 +1,25 @@
+@"
+# Python environment
+.venv/
+__pycache__/
+*.py[cod]
+
+# Raw and processed datasets
+data/raw/
+data/processed/
+
+# Sensitive configuration
+.env
+.env.*
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE and OS files
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Archives
+*.zip
+"@ | Set-Content .gitignore
