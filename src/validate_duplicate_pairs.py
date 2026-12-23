@@ -33,13 +33,13 @@ legacy_times = (
 )
 
 # Create a timezone-aware column using UTC as common storage
-df["created_at_ist"] = pd.to_datetime(
+df["created_at_utc"] = pd.to_datetime(
     df["created_at"], utc=True, errors="coerce"
 )
 
 # App timestamps were already IST, so localise first,
 # then convert them to UTC for consistent storage.
-df.loc[app_mask, "created_at_ist"] = (
+df.loc[app_mask, "created_at_utc"] = (
     app_times.dt.tz_convert("UTC")
 )
 
@@ -73,7 +73,7 @@ results = []
 
 for order_id, group in repeated.groupby("order_id"):
     same_source = group["source_system"].nunique() == 1
-    same_timestamp = group["created_at_ist"].nunique() == 1
+    same_timestamp = group["created_at_utc"].nunique() == 1
     same_business_data = (
         group[comparison_columns].nunique(dropna=False).max() == 1
     )
