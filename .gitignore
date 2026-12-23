@@ -1,4 +1,3 @@
-@"
 # Python environment
 .venv/
 __pycache__/
@@ -11,6 +10,7 @@ data/processed/
 # Sensitive configuration
 .env
 .env.*
+!.env.example
 
 # Jupyter
 .ipynb_checkpoints/
@@ -22,4 +22,3 @@ Thumbs.db
 
 # Archives
 *.zip
-"@ | Set-Content .gitignore
