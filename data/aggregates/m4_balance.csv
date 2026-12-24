@@ -1,0 +1,5 @@
+metric,free_delivery,control,diff,smd,p_value
+Signup tenure (days at launch),253.617,256.569,-2.952,-0.0255,0.0088
+Pre-launch orders / user (W1–W8),3.408,3.414,-0.007,-0.0021,0.8257
+"Pre-launch GMV / user (₹, W1–W8)",1961.779,1972.911,-11.131,-0.0061,0.5337
+"Pre-launch CM / user (₹, W1–W8)",331.398,333.569,-2.171,-0.0068,0.4845

@@ -1,0 +1,6 @@
+step,rows_in,rows_removed,rows_out,notes
+0. Raw orders loaded,340249,0,340249,"Immutable orders.csv; 102,224 rows stamped in UTC (legacy_pos)"
+1. Standardise city & IST timestamps,340249,0,340249,"Mapped 13 raw city spellings to 4 canonical cities; converted 102,224 legacy_pos UTC timestamps to IST (+05:30)"
+2. Remove duplicate order rows,340249,3702,336547,"Removed 3,702 duplicate rows (3,685 non-test + 17 test). All 100% matched across normalised business fields; kept 'app' over 'legacy_pos'."
+3. Remove QA test orders,336547,900,335647,"Excluded 900 unique test orders (customer C_TEST_QA, ID prefix 'T'). Together with 17 duplicate test rows, all 917 raw test rows are accounted for. All 171 discount > GMV (non-negative) anomalies belonged to test orders."
+4. Separate DELIVERED for operational analysis,335647,18666,316981,"Retained 10,005 REFUNDED rows linked by parent_order_id (exact +6.0h lag) and preserved 8,661 CANCELLED rows in orders_all_clean.parquet."
