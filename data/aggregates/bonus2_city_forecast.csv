@@ -1,0 +1,5 @@
+city,recent_share_pct,forecast_4wk_orders,ci_low_4wk,ci_high_4wk,orders_per_sn_4_stores,orders_per_sn_2_stores,breakeven_rs25_fee
+Bengaluru,33.9,4802.0,4307.0,5298.0,42.9,85.8,37.1
+Mumbai,30.9,4380.0,3928.0,4832.0,39.1,78.2,37.1
+Gurugram,18.0,2545.0,2282.0,2807.0,22.7,45.4,37.1
+Hyderabad,17.2,2430.0,2179.0,2680.0,21.7,43.4,37.1

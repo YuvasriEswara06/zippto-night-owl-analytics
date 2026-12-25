@@ -1,0 +1,4 @@
+model,mae_orders,rmse_orders,mape_pct
+"Holt-Winters (Damped, period=7)",15.49,20.27,3.12
+Seasonal Naive (4-wk DoW avg),18.29,23.96,3.7
+OLS Trend + Day-of-Week,23.6,26.7,4.61
