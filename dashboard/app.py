@@ -7,10 +7,17 @@ zero customer PII) for fast, secure deployment on Streamlit Community Cloud.
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
+
+from ask_data import SUGGESTED_QUESTIONS, answer_question  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Page configuration & Royal Blue design system
@@ -21,7 +28,6 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-ROOT = Path(__file__).resolve().parents[1]
 AGG_DIR = ROOT / "data" / "aggregates"
 
 # Cohesive institutional palette (Royal Blue primary + restrained loss crimson)
@@ -292,6 +298,11 @@ def load_data() -> dict[str, pd.DataFrame]:
         "m1_audit": pd.read_csv(AGG_DIR / "m1_audit_trail.csv"),
         "meta": pd.read_csv(AGG_DIR / "metadata.csv").set_index("key")["value"].to_dict(),
         "night_city_exp": pd.read_csv(AGG_DIR / "night_city_exp_base.csv"),
+        "b1_summary": pd.read_csv(AGG_DIR / "bonus1_day_demand_summary.csv"),
+        "b1_cohorts": pd.read_csv(AGG_DIR / "bonus1_cohort_tiers.csv"),
+        "b2_bt": pd.read_csv(AGG_DIR / "bonus2_backtest_metrics.csv"),
+        "b2_fc": pd.read_csv(AGG_DIR / "bonus2_daily_forecast.csv"),
+        "b2_city": pd.read_csv(AGG_DIR / "bonus2_city_forecast.csv"),
     }
 
 
@@ -393,11 +404,13 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "Executive Overview",
     "Cities, Stores & Turnaround",
     "Experiment Readout",
     "Data Quality & Q1–Q12",
+    "Bonus: Demand & Forecast",
+    "Ask the Data",
 ])
 
 # ---------------------------------------------------------------------------
@@ -506,22 +519,34 @@ with tab1:
 
     with col_c:
         fig_cm = go.Figure()
-        fig_cm.add_bar(
-            x=by_h["hour_ist"],
-            y=by_h["cm_tot_po"],
-            name="CM / Order (Post-Fixed)",
-            marker_color=np.where(by_h["cm_tot_po"] >= 0, ROYAL, CRIMSON),
-            hovertemplate="<b>%{x}:00 IST</b><br>Post-fixed CM: ₹%{y:+.2f}<extra></extra>",
-        )
+        pos_h = by_h[by_h["cm_tot_po"] >= 0]
+        neg_h = by_h[by_h["cm_tot_po"] < 0]
+        if not pos_h.empty:
+            fig_cm.add_bar(
+                x=pos_h["hour_ist"],
+                y=pos_h["cm_tot_po"],
+                name="CM ≥ ₹0 (Post-Fixed)",
+                marker_color=ROYAL,
+                hovertemplate="<b>%{x}:00 IST</b><br>Post-fixed CM: ₹%{y:+.2f}<extra></extra>",
+            )
+        if not neg_h.empty:
+            fig_cm.add_bar(
+                x=neg_h["hour_ist"],
+                y=neg_h["cm_tot_po"],
+                name="CM < ₹0 (Post-Fixed)",
+                marker_color=CRIMSON,
+                hovertemplate="<b>%{x}:00 IST</b><br>Post-fixed CM: ₹%{y:+.2f}<extra></extra>",
+            )
         fig_cm.add_scatter(
             x=by_h["hour_ist"],
             y=by_h["cm_pre_po"],
-            name="CM / Order (Pre-Fixed)",
+            name="Pre-Fixed CM",
             mode="lines+markers",
             line=dict(color=ROYAL_DARK, width=2, dash="dot"),
             marker=dict(size=5, color=ROYAL_DARK),
             hovertemplate="<b>%{x}:00 IST</b><br>Pre-fixed CM: ₹%{y:+.2f}<extra></extra>",
         )
+        fig_cm.update_layout(barmode="overlay")
         fig_cm.add_hline(y=0, line_color=SLATE, line_width=1)
         style_fig(fig_cm, "Hourly Contribution Margin per Order (₹)", height=350, y_title="₹ / Order", x_title="Hour of Day (IST)")
         fig_cm.update_xaxes(dtick=2, range=[-0.6, 23.6])
@@ -974,3 +999,164 @@ with tab4:
 
     with st.expander("View Full M1 Audit Trail Table"):
         st.dataframe(data["m1_audit"], hide_index=True, width="stretch")
+
+# ---------------------------------------------------------------------------
+# TAB 5 — Bonus: Night-User Daytime Demand & 4-Week Night Forecast
+# ---------------------------------------------------------------------------
+with tab5:
+    b1_sum = data["b1_summary"]
+    b1_coh = data["b1_cohorts"]
+    b2_bt = data["b2_bt"]
+    b2_fc = data["b2_fc"]
+    b2_city = data["b2_city"]
+
+    fc_only = b2_fc[b2_fc["series"] == "Forecast"]
+    act_only = b2_fc[b2_fc["series"] == "Actual"]
+    tot_4wk = float(fc_only["night_orders"].sum())
+    best_model_name = str(b2_bt.iloc[0]["model"])
+    best_mape = float(b2_bt.iloc[0]["mape_pct"])
+
+    bk1, bk2, bk3, bk4 = st.columns(4, gap="medium")
+    bk1.markdown(kpi_card("DiD Day Orders / User", "−0.053", "Night vs Non-Night · p = 0.089 (NS)"), unsafe_allow_html=True)
+    bk2.markdown(kpi_card("Daytime Impact Verdict", "Incremental", "No significant cannibalisation", "tone-royal"), unsafe_allow_html=True)
+    bk3.markdown(kpi_card("4-Week Forecast (W17–20)", f"{tot_4wk:,.0f}", f"~{fc_only['night_orders'].mean():.0f} night orders / night"), unsafe_allow_html=True)
+    bk4.markdown(kpi_card("Holdout Forecast Error", f"{best_mape:.2f}% MAPE", "Holt-Winters (W15–W16 backtest)", "tone-royal"), unsafe_allow_html=True)
+
+    st.markdown('<div class="section-head">Bonus 2 — 4-Week Night-Demand Forecast (Weeks 17–20)</div>', unsafe_allow_html=True)
+    fig_fc = go.Figure()
+    fig_fc.add_scatter(
+        x=list(fc_only["date_ist"]) + list(fc_only["date_ist"])[::-1],
+        y=list(fc_only["ci_high"]) + list(fc_only["ci_low"])[::-1],
+        fill="toself", fillcolor=ROYAL_CI_FILL, line=dict(color="rgba(0,0,0,0)"),
+        name="95% Prediction Interval", hoverinfo="skip",
+    )
+    fig_fc.add_scatter(
+        x=act_only["date_ist"], y=act_only["night_orders"],
+        mode="lines", line=dict(color=ROYAL_DARK, width=2.2), name="Actual (W9–W16)",
+        hovertemplate="<b>%{x}</b><br>Actual: %{y:.0f} orders<extra></extra>",
+    )
+    fig_fc.add_scatter(
+        x=fc_only["date_ist"], y=fc_only["night_orders"],
+        mode="lines", line=dict(color=ROYAL, width=2.4, dash="dash"), name="Forecast (W17–W20)",
+        hovertemplate="<b>%{x}</b><br>Forecast: %{y:.0f} orders<extra></extra>",
+    )
+    style_fig(fig_fc, f"Daily Night Orders: Actuals & 28-Day Forecast ({best_model_name})", height=360, y_title="Night Orders / Day", x_title="Date (IST)")
+    st.plotly_chart(fig_fc, width="stretch")
+
+    bl, br = st.columns(2, gap="medium")
+    with bl:
+        st.markdown('<div class="section-head">Bonus 1 — Night-User Daytime Demand</div>', unsafe_allow_html=True)
+        b_view = st.selectbox(
+            "Select bonus view",
+            ["Pre vs Post Daytime Orders / User (DiD)", "Daytime Order Change by Night Frequency Tier"],
+            label_visibility="collapsed",
+        )
+        if b_view.startswith("Pre vs Post"):
+            fig_b1 = go.Figure()
+            fig_b1.add_bar(
+                x=b1_sum["segment"], y=b1_sum["pre_day_orders_per_user"], name="Pre-Launch (W1–W8)",
+                marker_color=SLATE_LIGHT, text=[f"{v:.2f}" for v in b1_sum["pre_day_orders_per_user"]], textposition="outside",
+            )
+            fig_b1.add_bar(
+                x=b1_sum["segment"], y=b1_sum["post_day_orders_per_user"], name="Post-Launch (W9–W16)",
+                marker_color=ROYAL_DARK, text=[f"{v:.2f}" for v in b1_sum["post_day_orders_per_user"]], textposition="outside",
+            )
+            fig_b1.update_layout(barmode="group")
+            style_fig(fig_b1, "Daytime Orders / User: Pre vs Post Night Launch", height=330, y_title="Day Orders / User")
+            fig_b1.update_yaxes(range=[0, 4.4])
+            st.plotly_chart(fig_b1, width="stretch")
+        else:
+            fig_ct = go.Figure(go.Bar(
+                x=b1_coh["night_tier"], y=b1_coh["delta_day_orders"],
+                marker_color=np.where(b1_coh["delta_day_orders"] >= 0, ROYAL, CRIMSON),
+                text=[f"{v:+.3f}" for v in b1_coh["delta_day_orders"]], textposition="outside",
+            ))
+            fig_ct.add_hline(y=0, line_color=INK, line_width=1)
+            style_fig(fig_ct, "Change in Day Orders / User by Night Frequency Tier", height=330, y_title="Post − Pre Day Orders", legend_top=False)
+            st.plotly_chart(fig_ct, width="stretch")
+
+    with br:
+        st.markdown('<div class="section-head">Forecasted Store-Night Density vs Breakeven</div>', unsafe_allow_html=True)
+        fig_bc = go.Figure()
+        fig_bc.add_bar(
+            x=b2_city["city"], y=b2_city["orders_per_sn_4_stores"], name="4 Stores / City",
+            marker_color=SLATE_LIGHT, text=[f"{v:.1f}" for v in b2_city["orders_per_sn_4_stores"]], textposition="outside",
+        )
+        fig_bc.add_bar(
+            x=b2_city["city"], y=b2_city["orders_per_sn_2_stores"], name="2 Stores / City",
+            marker_color=ROYAL, text=[f"{v:.1f}" for v in b2_city["orders_per_sn_2_stores"]], textposition="outside",
+        )
+        fig_bc.add_hline(y=37.1, line_color=CRIMSON, line_dash="dash", line_width=1.8, annotation_text="Breakeven (37.1 @ ₹25 fee)", annotation_position="top left")
+        fig_bc.update_layout(barmode="group")
+        style_fig(fig_bc, "Projected W17–W20 Orders / Store-Night by Store Count", height=330, y_title="Orders / Store-Night")
+        fig_bc.update_yaxes(range=[0, 102])
+        st.plotly_chart(fig_bc, width="stretch")
+
+    st.markdown(
+        '<div class="takeaway"><strong>Bonus insight:</strong> Night ordering is <strong>additive, not cannibalising</strong> (DiD −0.053 day orders/user, p = 0.089; matches M4 RCT +0.95%, p = 0.275). Steady forecasted volume (~3,540/week) confirms Gurugram &amp; Hyderabad stay unprofitable at 4 stores each but comfortably clear breakeven at 2 stores each.</div>',
+        unsafe_allow_html=True,
+    )
+
+    with st.expander("View Model Backtest & City Forecast Tables"):
+        st.dataframe(b2_bt, hide_index=True, width="stretch")
+        st.dataframe(b2_city, hide_index=True, width="stretch")
+    with st.expander("View Daytime Demand DiD & Cohort Tier Tables"):
+        st.dataframe(b1_sum.round(3), hide_index=True, width="stretch")
+        st.dataframe(b1_coh.round(3), hide_index=True, width="stretch")
+
+# ---------------------------------------------------------------------------
+# TAB 6 — Bonus 3: Zero-API-Key Ask the Data
+# ---------------------------------------------------------------------------
+with tab6:
+    st.markdown('<div class="section-head">Ask the Data — Verified Deterministic Analyst</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-note">Zero external API keys, zero LLM hallucination — every answer is computed live from the verified rollup tables in this app.</div>',
+        unsafe_allow_html=True,
+    )
+
+    if "ask_history" not in st.session_state:
+        st.session_state["ask_history"] = [
+            {
+                "role": "assistant",
+                "content": (
+                    "Ask me anything about **Zippto Night Owl** — profitability, any city or store (e.g. `Hyderabad`, `SBEN01`), "
+                    "the **free-delivery experiment**, **4-week forecast**, **turnaround plan**, **+6h refund lag**, or **`Q1`–`Q12`**."
+                ),
+                "table": None,
+            }
+        ]
+
+    st.caption("Quick prompts:")
+    queued_q = None
+    row1 = st.columns(4, gap="small")
+    for col, q_txt in zip(row1, SUGGESTED_QUESTIONS[:4]):
+        if col.button(q_txt, width="stretch"):
+            queued_q = q_txt
+    row2 = st.columns(4, gap="small")
+    for col, q_txt in zip(row2, SUGGESTED_QUESTIONS[4:]):
+        if col.button(q_txt, width="stretch"):
+            queued_q = q_txt
+
+    typed_q = st.chat_input("Ask a question about Zippto Night Owl…")
+    user_q = typed_q or queued_q
+
+    filter_summary = f"W{week_range[0]}–W{week_range[1]} · {city_label} · {exp_label}"
+    if user_q:
+        st.session_state["ask_history"].append({"role": "user", "content": user_q, "table": None})
+        resp = answer_question(user_q, f, cube, data, filter_summary)
+        st.session_state["ask_history"].append({
+            "role": "assistant",
+            "content": resp["answer"],
+            "table": resp["table"],
+        })
+
+    for msg in st.session_state["ask_history"]:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+            if msg["table"] is not None:
+                st.dataframe(msg["table"], hide_index=True, width="stretch")
+
+    if len(st.session_state["ask_history"]) > 1:
+        if st.button("Clear conversation"):
+            st.session_state["ask_history"] = st.session_state["ask_history"][:1]
+            st.rerun()
